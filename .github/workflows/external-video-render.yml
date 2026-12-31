@@ -40,6 +40,29 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg espeak-ng
 
+      - name: Enforce owner-only render trigger
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action || '' }}
+          DISPATCH_SENDER: ${{ github.event.sender.login || '' }}
+          WORKFLOW_ACTOR: ${{ github.actor }}
+        run: |
+          python - <<'PY'
+          import os
+
+          event = os.environ["EVENT_NAME"]
+          if event == "repository_dispatch":
+              if os.environ["EVENT_ACTION"] != "render-video":
+                  raise SystemExit("Unsupported repository_dispatch event type.")
+              if os.environ["DISPATCH_SENDER"] != "MENA1983":
+                  raise SystemExit("Render dispatch rejected: sender is not the repository owner.")
+          elif event == "workflow_dispatch":
+              if os.environ["WORKFLOW_ACTOR"] != "MENA1983":
+                  raise SystemExit("Manual render rejected: only the repository owner may trigger renders.")
+          else:
+              raise SystemExit("Unsupported render trigger.")
+          PY
+
       - name: Receive manifest from factory dispatch
         if: github.event_name == 'repository_dispatch'
         env:
@@ -111,6 +134,15 @@ jobs:
 
       - name: Require a received manifest
         run: test -s manifest.json
+
+      - name: Require explicit production asset host allowlist
+        env:
+          ALLOWED_HOSTS: ${{ vars.MINA_VIDEO_ALLOWED_HOSTS }}
+        run: |
+          if [ -z "${ALLOWED_HOSTS//[[:space:],]/}" ]; then
+            echo "::error::MINA_VIDEO_ALLOWED_HOSTS must list the exact HTTPS asset hosts before rendering."
+            exit 1
+          fi
 
       - name: Validate manifest and derive idempotency tag
         run: |
