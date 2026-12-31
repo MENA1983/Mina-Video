@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, feat/durable-platform-rate-limits, test/factory-handoff-contract]
   pull_request:
-    branches: [main, feat/durable-platform-rate-limits]
+    branches: [main, feat/durable-platform-rate-limits, test/factory-handoff-contract]
   workflow_dispatch:
 
 permissions:
