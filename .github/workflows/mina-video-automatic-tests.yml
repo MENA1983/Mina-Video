@@ -24,7 +24,7 @@ jobs:
       - name: Install media toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg espeak-ng
+          sudo apt-get install -y ffmpeg espeak-ng fonts-dejavu-core
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -38,3 +38,33 @@ jobs:
       - name: Run automatic tests
         run: |
           if [ -d tests ]; then python -m pytest -q; else exit 1; fi
+
+      - name: Run isolated real MP4 smoke render
+        env:
+          MINA_VIDEO_ALLOWED_HOSTS: raw.githubusercontent.com
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          manifest = {
+              "schema": "external-video/v1",
+              "job_id": "ci-render-smoke",
+              "voice": "en",
+              "scenes": [{
+                  "narration": "This is an isolated Mina Video rendering smoke test.",
+                  "images": [
+                      "https://raw.githubusercontent.com/MENA1983/Mina-Video/test/factory-handoff-contract/tests/fixtures/render-smoke.ppm"
+                  ],
+              }],
+          }
+          Path("smoke-manifest.json").write_text(
+              json.dumps(manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":")),
+              encoding="utf-8",
+          )
+          PY
+          python video-runner/render.py --manifest smoke-manifest.json --output smoke.mp4
+          test -s smoke.mp4
+          ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 smoke.mp4
+          sha256sum smoke.mp4
+          rm -f smoke.mp4 smoke-manifest.json
